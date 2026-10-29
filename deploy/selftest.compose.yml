@@ -1,0 +1,28 @@
+# Wondryx File Manager — autoteste isolado (sem acesso aos dados do Foundry).
+# Baixa o pacote de arquivos, roda a suíte de testes em Linux e imprime o resumo.
+# Projeto sugerido: afm-selftest  ·  Variável: AFM_BUNDLE_URL (opcional; ver padrão abaixo)
+services:
+  selftest:
+    image: node:22-alpine
+    restart: "no"
+    environment:
+      AFM_BUNDLE_URL: https://foundry-vtt-pbrv.srv1942907.hstgr.cloud/worlds/fernando-ordem/Jornais/_afm_deploy/afm-bundle.json
+    command:
+      - node
+      - -e
+      - |
+        (async () => {
+          const fs = require("fs"), path = require("path"), cp = require("child_process");
+          const bundle = await (await fetch(process.env.AFM_BUNDLE_URL)).json();
+          for (const [name, text] of Object.entries(bundle.files)) {
+            const target = path.join("/w", name);
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, text);
+          }
+          const r = cp.spawnSync("node", ["--test", "--test-reporter=spec", "tests/server.test.mjs", "tests/ui-utils.test.mjs"], { cwd: "/w", encoding: "utf8", timeout: 240000 });
+          const lines = ((r.stdout || "") + (r.stderr || "")).split("\n");
+          const failed = lines.filter((l) => /^\s*✖/.test(l)).slice(0, 40);
+          console.log("SELFTEST node " + process.version + " exit=" + r.status);
+          console.log(failed.length ? failed.join("\n") : "(nenhum teste falhou)");
+          console.log(lines.filter((l) => /^ℹ (tests|suites|pass|fail|cancelled|skipped|duration_ms)/.test(l)).join("\n"));
+        })().catch((e) => { console.error("SELFTEST ERRO", e); process.exit(1); });

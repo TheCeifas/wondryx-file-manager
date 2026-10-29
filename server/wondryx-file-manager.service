@@ -1,0 +1,23 @@
+# Exemplo de unidade systemd. Copie para /etc/systemd/system/wondryx-file-manager.service e ajuste os caminhos/usuário.
+# O usuário PRECISA ser o mesmo que executa o Foundry (ou do mesmo grupo com escrita na pasta): senão os
+# arquivos criados pelo gerenciador podem ficar ilegíveis para o Foundry.
+[Unit]
+Description=Wondryx File Manager (API auxiliar do módulo para Foundry VTT)
+After=network.target
+
+[Service]
+User=foundry
+Group=foundry
+EnvironmentFile=/etc/wondryx-file-manager.env
+WorkingDirectory=/opt/wondryx-file-manager/server
+ExecStart=/usr/bin/node index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+# Única pasta que o serviço pode alterar (a mesma de AFM_DATA_DIR):
+ReadWritePaths=/home/foundry/foundrydata/Data
+
+[Install]
+WantedBy=multi-user.target

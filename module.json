@@ -1,0 +1,33 @@
+{
+  "id": "wondryx-file-manager",
+  "title": "Wondryx File Manager",
+  "description": "Gerenciador de arquivos para Foundry VTT v14: navegue, envie, copie, mova, renomeie e exclua arquivos da pasta Data com uma interface própria. Requer o serviço auxiliar Node.js (pasta server/) na VPS Linux.",
+  "version": "0.8.0",
+  "type": "module",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "Wondryx",
+      "url": "https://wondryx.cloud"
+    },
+    {
+      "name": "Fernando Marques"
+    },
+    {
+      "name": "Gustavo Arcanjo"
+    },
+    {
+      "name": "Francisco Taylor"
+    }
+  ],
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    "styles/main.css"
+  ],
+  "license": "LICENSE.md"
+}

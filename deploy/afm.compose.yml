@@ -1,0 +1,86 @@
+# Wondryx File Manager — serviço de exclusão/renomeação/movimentação, ao lado do Foundry (Docker + Traefik).
+# Projeto sugerido: afm  ·  Variável obrigatória: AFM_API_TOKEN (>= 32 bytes; não coloque em arquivo público)
+# Ajuste: AFM_BUNDLE_URL, o volume do Foundry (external.name), AFM_DATA_DIR/AFM_PUBLIC_BASE e o Host() do Traefik.
+services:
+  afm-init:
+    image: node:22-alpine
+    restart: "no"
+    user: "0:0"
+    environment:
+      AFM_BUNDLE_URL: https://foundry-vtt-pbrv.srv1942907.hstgr.cloud/worlds/fernando-ordem/Jornais/_afm_deploy/afm-bundle.json
+    volumes:
+      - foundry-data:/data
+      - afm-app:/app
+    command:
+      - node
+      - -e
+      - |
+        (async () => {
+          const fs = require("fs"), path = require("path");
+          const bundle = await (await fetch(process.env.AFM_BUNDLE_URL)).json();
+          const own = fs.statSync("/data/Data");
+          const put = (target, text, owned) => {
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, text);
+            if (owned) { fs.chownSync(target, own.uid, own.gid); }
+          };
+          const moduleRoot = "/data/Data/modules/wondryx-file-manager";
+          fs.mkdirSync(moduleRoot, { recursive: true });
+          fs.chownSync(moduleRoot, own.uid, own.gid);
+          for (const [name, text] of Object.entries(bundle.files)) {
+            if (name.startsWith("module/")) {
+              const target = path.join(moduleRoot, name.slice(7));
+              let dir = path.dirname(target);
+              while (dir.length > moduleRoot.length) { fs.mkdirSync(dir, { recursive: true }); fs.chownSync(dir, own.uid, own.gid); dir = path.dirname(dir); }
+              put(target, text, true);
+            } else if (name.startsWith("server/")) put(path.join("/app", name), text, false);
+          }
+          console.log("AFM-INIT ok: módulo em " + moduleRoot + " e serviço em /app/server (dono " + own.uid + ":" + own.gid + ")");
+        })().catch((e) => { console.error("AFM-INIT ERRO", e); process.exit(1); });
+  afm:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    working_dir: /app
+    depends_on:
+      afm-init:
+        condition: service_completed_successfully
+    environment:
+      AFM_DATA_DIR: /data/Data
+      AFM_API_TOKEN: ${AFM_API_TOKEN}
+      AFM_HOST: 0.0.0.0
+      AFM_PORT: "37841"
+      AFM_PUBLIC_BASE: /
+      AFM_PROTECT: "modules,systems,worlds/*/data,worlds/*/packs,worlds/*/world.json"
+      AFM_PINNED: "*,worlds/*"
+      AFM_TRASH_DIR: _lixeira
+      AFM_MAX_DELETE_ENTRIES: "2000"
+    volumes:
+      - foundry-data:/data
+      - afm-app:/app:ro
+    # Começa como root só para ler o dono de Data e abre mão dos privilégios antes de subir o serviço.
+    command:
+      - node
+      - -e
+      - "const s=require('fs').statSync('/data/Data');process.setgid(s.gid);process.setuid(s.uid);import('/app/server/index.js')"
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: afm_default
+      traefik.http.routers.afm.rule: "Host(`foundry-vtt-pbrv.srv1942907.hstgr.cloud`) && (Path(`/wondryx-files-api/api`) || Path(`/arcane-files-api/api`))"
+      traefik.http.routers.afm.priority: "100"
+      traefik.http.routers.afm.entrypoints: websecure
+      traefik.http.routers.afm.tls.certresolver: letsencrypt
+      traefik.http.routers.afm.middlewares: afm-strip
+      traefik.http.routers.afm.service: afm
+      traefik.http.middlewares.afm-strip.stripprefix.prefixes: /wondryx-files-api,/arcane-files-api
+      traefik.http.services.afm.loadbalancer.server.port: "37841"
+
+volumes:
+  foundry-data:
+    external: true
+    name: foundry-vtt-pbrv_foundry-data
+  afm-app:
